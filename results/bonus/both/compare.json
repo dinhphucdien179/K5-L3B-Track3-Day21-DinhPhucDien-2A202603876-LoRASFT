@@ -1,0 +1,62 @@
+{
+ "name": "both",
+ "adapter": "adapters/n21-lora-both",
+ "trained_contracts": [
+  "tool",
+  "sql"
+ ],
+ "k": 3,
+ "temperature": 0.7,
+ "batch": 8,
+ "limit": null,
+ "config": {
+  "r": 16,
+  "alpha": 32,
+  "target_modules": "all-linear",
+  "lr": 0.0002,
+  "epochs": 1.0,
+  "effective_batch": 8
+ },
+ "rows": 1407,
+ "train_wall_s": 986.5,
+ "trainable_params": {
+  "bonus": 10092544,
+  "main": 10092544
+ },
+ "per_contract": {
+  "sql": {
+   "trained": true,
+   "best_base_prompt": "few",
+   "pass_k": {
+    "base_best": 0.1667,
+    "adapted": 0.9667
+   },
+   "tokens_per_solved": {
+    "base_best": 1816,
+    "adapted": 297
+   }
+  },
+  "tool": {
+   "trained": true,
+   "best_base_prompt": "few",
+   "pass_k": {
+    "base_best": 0.25,
+    "adapted": 0.9667
+   },
+   "tokens_per_solved": {
+    "base_best": 14207,
+    "adapted": 3494
+   }
+  }
+ },
+ "main_adapter_same_runs": {
+  "adapted-tool-zero": {
+   "pass_k": 0.95,
+   "pass1": 0.9722
+  },
+  "adapted-sql-few": {
+   "pass_k": 0.2333,
+   "pass1": 0.3056
+  }
+ }
+}

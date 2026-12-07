@@ -1,4 +1,4 @@
-# LAB 21 · Báo cáo (1 trang)
+# LAB 21 · Báo cáo
 
 Nhóm: Đinh Phúc Diên (2A202603876, làm cá nhân) · Máy: Colab T4 (kernel Colab mở từ VS Code) · Adapter: live do em tự train (`adapters/n21-lora`)
 Đường: LogiX · Model: Qwen/Qwen3-0.6B
@@ -34,3 +34,33 @@ Ba file GGUF chạy lại 30 dev task tool đầu (k = 3) qua llama-server `--ji
 
 ## 5 · Điều em chưa chắc
 Mỗi contract chỉ có 60 dev task, k = 3 và một seed, nên một task bằng 1.67 điểm pass^k; regression SQL +0.0666 (4 task) và chênh export 0.9333 → 0.9667 (1 task) nằm trong mức nhiễu đó. Eval chạy `--batch 8` vì batch 16 bị OOM trên T4 ở base·tool·few; base và adapted cùng batch, nhưng batch quyết định seed của từng chunk nên chạy lại với batch khác sẽ ra lượt cụ thể khác. Em tắt hub kernels (`USE_HUB_KERNELS=NO`) vì transformers 5.26 tự tải kernel rotary từ Hub lúc train và lỗi ở chế độ offline, nên train, eval và merge đều chạy cùng đường PyTorch thuần. Mask audit chạy ở máy local nhưng cùng snapshot Qwen3-0.6B với Colab (sha256 tokenizer khớp). Base chỉ được thử zero và few (không many-shot), nên "prompt tốt nhất" là tốt nhất trong hai mode này. Dòng "trước export" trong `export.json` được script tính lại pass^k trên 30 task nhưng giữ số token của run 60 task, nên em không so token ở §4. Task dev là lô và cách viết mới nhưng cùng 6 family với train, nên kết quả chưa nói gì về yêu cầu ngoài 6 loại việc này.
+
+## 6 · Bonus
+Mỗi thí nghiệm đổi một thứ so với cấu hình chính. Hai adapter bonus được chấm bằng `steps/bonus_eval.py`: dùng lại các run base của bước 3 (cùng 60 dev task, k = 3, batch 8; script assert cùng task IDs, k, temperature), chỉ chạy thêm base·sql·zero. Số lấy từ `results/bonus/`.
+
+**`--no-template-kwargs`** (cùng 30 task, k = 3, file GGUF dựng lại có sha256 giống bước 4, chỉ không gửi `enable_thinking=false`)
+
+| file | pass^k có gửi | pass^k không gửi | format không gửi |
+|---|---|---|---|
+| n21-f16.gguf | 0.9667 | 0.2 | 0.8759 |
+| n21-Q4_K_M.gguf | 0.9667 | 0.2333 | 0.929 |
+
+Chỉ bỏ một công tắc template mà pass^k rơi từ 0.9667 xuống 0.2. Không có `enable_thinking=false` thì template Qwen3 trong GGUF không viết khối `<think>` rỗng vào cuối prompt, nên prompt lúc chạy không còn là prefix của text lúc train (dòng train nào cũng có khối rỗng đó ngay trước quyết định) và model quay về chế độ suy nghĩ. Lỗi nhiều nhất là "không có câu trả lời cuối" (48/90 lượt với f16, 43 lượt trong số đó dừng ngay ở call đầu), và completion token trung bình mỗi lượt tăng từ 91.9 lên 213.2 (tính từ `trials`): model tiêu ngân sách 160 token mỗi call vào suy nghĩ nên không kịp gọi tool hay trả lời. Cùng weights mà template lệch là thành model khác, và không có lỗi nào báo ra.
+
+**`--contracts tool sql`** (cùng cấu hình, 1407 dòng = 1040 tool + 367 SQL, 16.4 phút)
+
+| contract (adapted chạy zero) | base (prompt tốt nhất) | adapter chỉ tool | adapter tool + sql |
+|---|---|---|---|
+| tool | 0.25 (few) | 0.95 | 0.9667 |
+| sql | 0.1667 (few; zero = 0.0) | 0.2333 (prompt few) | 0.9667 |
+
+Train thêm SQL đưa SQL zero-shot từ 0.1667 lên 0.9667 (token mỗi task giải được 1816 → 297), còn tool không bị kéo xuống (0.9667 so với 0.95, chênh 1 task). Nhưng khi cả hai contract LogiX đều đã được train thì không còn thứ gì "chưa train" trong LogiX để đo regression: so SQL trước và sau lúc này là đo cải thiện chứ không phải regression. Muốn đo regression phải dùng một benchmark nằm ngoài dữ liệu train, ví dụ một bộ hỏi đáp hay chat chung đưa vào bằng `--regress <benchmark>` như đường tự do; em chưa chạy phần đó, nên điều em đo được chỉ là hai contract không giẫm lên nhau. Adapter này chạy SQL với prompt few lại thấp hơn zero (0.8333 so với 0.9667), có lẽ vì lúc train nó chỉ thấy prompt zero.
+
+**`--target q_proj,v_proj`** r = 70 so với all-linear r = 16 (α 32, lr 2e-4 giữ nguyên)
+
+| | tham số train | pass^k tool | tokens / solved | regression SQL (few) | train |
+|---|---|---|---|---|---|
+| all-linear r = 16 | 10 092 544 | 0.95 | 3456 | 0.1667 → 0.2333 | 13.2 phút |
+| q_proj,v_proj r = 70 | 10 035 200 | 0.9 | 3573 | 0.1667 → 0.1667 | 10.9 phút |
+
+Ở gần cùng số tham số (lệch 0.57%), LoRA chỉ gắn vào attention đạt pass^k 0.9, thấp hơn all-linear 0.95, cùng chiều với "LoRA Without Regret": gắn LoRA vào cả MLP tốt hơn chỉ attention, kể cả khi đã nâng rank cho bằng số tham số. Chênh 0.05 chỉ là 3 task trên một seed nên em coi đây là dấu hiệu, chưa phải kết luận. Bản q,v cũng ít làm đổi hành vi ngoài contract được train hơn: format SQL chỉ lên 0.78 (all-linear lên 0.99) và pass^k SQL đứng yên.
